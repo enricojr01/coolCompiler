@@ -5,6 +5,37 @@ my dumb ass will forget this stuff at some point, and I'd like to not have to
 fumble around in the dark if I ever take a break and come back. Latest notes are
 at the top.
 
+### Note
+
+There is a big difference between the parsing / being recursive and the final MIPS assembly code being recursive.
+
+Consider the Cool `let` statement and if it were deeply nested within a method like so:
+
+```cool
+class Main {
+    main(): Int {
+        let (a: Int in (
+            let b: Int in (
+                let c: Int in (
+                    ...
+        ))))
+    };
+};
+```
+
+The official compiler will make use of registers `$s1` to `$s6` to store the variables and switch to pushing
+onto the stack once those are exhausted.
+
+When trying to figure out how to write the code generator for this expression I feel like the recursive nature of the visitor
+pattern I'm employing bleeds into my understanding of the assembly itself, but I feel a breakthrough came with this realization - 
+just because the parsing and semantic analyzing occur recursively does not mean the assembly is executing recursively.
+
+Seems trite, but I have been staring at this codebase for several months now and am still not done with it >_<
+
+I'm pretty sure at this point that I can solve this problem by just pushing all the variables introduced by `let` onto the stack and
+"lifting" them into the `MipsFunctionObj` that the Visitor is tracking at that moment. 
+
+
 ### At what points during execution is it important to restore self (i.e. `move $a0 $s0`)?
 Whenever I look at certain Cool methods translated to MIPS I spot a certain pattern:
 

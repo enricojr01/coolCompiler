@@ -37,8 +37,18 @@ class Main {
 							let i: Int in (
 								let j: Int in (
 									let k: Int in (
-										5				
-		)))))))))
+										let j: Int in (
+											let k: Int in (
+												let l: Int in (
+													let m: Int in (
+														let n: Int in (
+															let o: Int in (
+																{
+																	e <- 5;
+																	f <- 6;
+																	o <- f + e;
+																}
+		)))))))))))))))
 	};
 	
 };

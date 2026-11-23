@@ -8,13 +8,16 @@ import com.enricojr.coollang.codegen.ast.*;
 import com.enricojr.coollang.codegen.ast.consts.MipsIntConst;
 import com.enricojr.coollang.codegen.ast.consts.MipsStrConst;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 public class MipsFunctionObjGenerator implements AstVisitor {
+    // NOTE: In hindsight it would have been better if I added these two to the visitor method signatures
+    // but it's too late to go back and refactor those I think so I'm just going to keep these here.
+    // NOTE: currentClass and currentFunction are set by the various visitor methods and keep track of where in the
+    // syntax tree the program is, to help with things like method name / variable name resolution
     private MipsProtObj currentClass;
+    private MipsFunctionObj currentFunction;
+
     private MipsSymbolTable symbolTable;
     private HashMap<String, Integer> tagTable;
     private MipsClassObjTab classObjTable;
@@ -311,6 +314,7 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         this.currentClass = ((MipsProtObj) this.symbolTable.getSymbol(cc.getNameString() + "_protObj"));
 
         MipsFunctionObj classInit = new MipsFunctionObj(cc.getNameString() + "_init");
+
         // generate _init function passing in each attribute
         // if it has an init expression.
         // _init function has to invoke the constructor for the parent
@@ -366,7 +370,10 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         StringBuilder sb = new StringBuilder();
 
         // TODO: the last argument needs to be pushed first! refactor this and the other method dispatch
-        for (CoolExpr ce : cdmd.getArguments()) {
+        ArrayList<CoolExpr> arguments = cdmd.getArguments();
+        Collections.reverse(arguments);
+
+        for (CoolExpr ce : arguments) {
             ce.accept(this);
             sb.append(this.stack.pop());
             sb.append("sw $a0 0($sp)\n");
@@ -424,7 +431,14 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         //        jal	Bazz_init
         //        # this last bit maybe needs to be outside the instantiate visitor
         //        sw	$a0 12($s0)
+        StringBuilder sb = new StringBuilder();
+        String targetClass = ci.getIdentifier().getValueString();
+        sb.append("# new ").append(targetClass).append("\n");
+        sb.append("la ").append(targetClass).append("_protObj\n");
+        sb.append("jal Object.copy\n");
+        sb.append("jal ").append(targetClass).append("_init\n");
 
+        this.stack.push(sb.toString());
     }
 
     @Override
@@ -438,18 +452,43 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         // registers $s1 - $s6
         // - I wonder if I can simulate the same thing by pushing onto the stack
         // so I don't run out of registers
-        // - use $fp as the basis for offset
+        // - use $fp as the basis for offset? or just stack pointer
         // nested let can be handled by...?
         // - official compiler seems to use $s1 to $s6 and then pushes onto the stack
+        // if I use the stack the let will need to pop the contents off the stack as well
+        // solution: raise all the vars to the function so I don't need to worry about the recursion
+        StringBuilder sb = new StringBuilder();
+        ArrayList<CoolAttribute> localVars = cl.getAttributes();
+        ArrayList<String> existingParams = new ArrayList<>(this.currentFunction.getParamTab());
 
+        for (CoolAttribute ca : localVars) {
+            if (ca.getInitExpression() != null) {
+                CoolExpr init = ca.getInitExpression();
+                init.accept(this);
+                sb.append(this.stack.pop());
+                existingParams.add(ca.getTypeName().getValueString());
+            }
+        }
+
+        this.currentFunction.setParamTab(existingParams.stream().toList());
+
+        CoolExpr body = cl.getExpression();
+        body.accept(this);
+        sb.append(this.stack.pop());
+
+        this.stack.push(sb.toString());
     }
 
     @Override
     public void visitCoolMethod(CoolMethod cm) {
-        MipsFunctionObj func = new MipsFunctionObj(this.currentClass + "." + cm.getNameString());
+        ArrayList<CoolFormal> params = cm.getParameters().getParameters();
+        List<String> fixedParamList = params
+                .stream()
+                .map(CoolFormal::getNameString)
+                .toList();
+        MipsFunctionObj func = new MipsFunctionObj(this.currentClass + "." + cm.getNameString(), fixedParamList);
+        this.currentFunction = func;
 
-        // TODO: gotta take into account the arguments pushed onto the stack, runtime expects the callee to pop them off
-        // n args
         func.addCommand("addiu $sp $sp -12\n");
         func.addCommand("sw $fp 12($sp)\n");
         func.addCommand("sw $s0 8($sp)\n");
@@ -472,7 +511,15 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         func.addCommand("lw $fp 12($sp)\n");
         func.addCommand("lw $s0 8($sp)\n");
         func.addCommand("lw $s0 4($sp)\n");
-        func.addCommand("addiu $sp $sp 12\n");
+
+        // TODO: gotta take into account the arguments pushed onto the stack, runtime expects the callee to pop them off
+        // - offset is calculated using $fp as an anchor
+        // - $fp is at $ra i.e. 4($sp) so adding 12 will get you the first argument passed to the function
+        // this step has to be done at the end because expressions in the body (such as let) can change the
+        int argumentByteSize = fixedParamList.size() * 4;
+        int totalBytesPop = 12 + argumentByteSize;
+        String stackUp = String.format("addiu $sp $sp %s\n", totalBytesPop);
+        func.addCommand(stackUp);
         func.addCommand("jr $ra\n");
 
         this.symbolTable.putSymbol(func.getLabel(), func);
@@ -493,6 +540,7 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         String labelName = this.generateNewLabel();
 
         ArrayList<CoolExpr> arguments = cmd.getArguments();
+        Collections.reverse(arguments);
 
         // push arguments onto stack
         for (CoolExpr ce : arguments) {
@@ -618,10 +666,21 @@ public class MipsFunctionObjGenerator implements AstVisitor {
     @Override
     public void visitCoolIdentifier(CoolIdentifier ci) {
         StringBuilder sb = new StringBuilder();
-        int offset = (this.currentClass.findAttribPos(ci.getValueString()) + 3) * 4;
-        sb.append("# identifier ").append(ci.getValueString());
-        // should this be la or lw? la
-        sb.append("la $a0 ").append(offset).append("($s0)\n");
+
+        // local scope (i.e. within a let, can be brought up to function scope during code gen)
+        // first look in function params
+        // finally in current class
+        int inFunction = this.currentFunction.findParamPos(ci.getValueString());
+        int inClass = this.currentClass.findAttribPos(ci.getValueString());
+
+        // if (somehow) the identifier is in both function and class, favor the function because it shadows
+        if (inFunction > 0 && inClass > 0) {
+            sb.append("la $a0 ").append((inFunction + 3) * 4).append("($s0)\n");
+        } else if (inFunction > 0) {
+            sb.append("la $a0 ").append((inFunction + 3) * 4).append("($s0)\n");
+        } else if (inClass > 0) {
+            sb.append("la $a0 ").append((inClass + 3) * 4).append("($s0)\n");
+        }
 
         this.stack.push(sb.toString());
     }

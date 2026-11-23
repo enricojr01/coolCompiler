@@ -484,10 +484,10 @@ label0:
 	addiu	$sp $sp 20
 	jr	$ra	
 Main.let_test_deep:
-	addiu	$sp $sp -44
-	sw	$fp 44($sp)
-	sw	$s0 40($sp)
-	sw	$ra 36($sp)
+	addiu	$sp $sp -72
+	sw	$fp 72($sp)
+	sw	$s0 68($sp)
+	sw	$ra 64($sp)
 	addiu	$fp $sp 4
 	move	$s0 $a0
 	la	$s1 int_const6
@@ -500,11 +500,33 @@ Main.let_test_deep:
 	sw	$a0 24($fp)
 	la	$a0 int_const6
 	sw	$a0 28($fp)
-	la	$a0 int_const4
-	lw	$fp 44($sp)
-	lw	$s0 40($sp)
-	lw	$ra 36($sp)
-	addiu	$sp $sp 44
+	la	$a0 int_const6
+	sw	$a0 32($fp)
+	la	$a0 int_const6
+	sw	$a0 36($fp)
+	la	$a0 int_const6
+	sw	$a0 40($fp)
+	la	$a0 int_const6
+	sw	$a0 44($fp)
+	la	$a0 int_const6
+	sw	$a0 48($fp)
+	la	$a0 int_const6
+	sw	$a0 52($fp)
+	la	$s2 int_const4
+	la	$s3 int_const3
+	sw	$s3 56($fp)
+	move	$a0 $s2
+	jal	Object.copy
+	lw	$t1 56($fp)
+	lw	$t2 12($a0)
+	lw	$t1 12($t1)
+	add	$t1 $t1 $t2
+	sw	$t1 12($a0)
+	sw	$a0 52($fp)
+	lw	$fp 72($sp)
+	lw	$s0 68($sp)
+	lw	$ra 64($sp)
+	addiu	$sp $sp 72
 	jr	$ra	
 Temp.get_a:
 	addiu	$sp $sp -12
