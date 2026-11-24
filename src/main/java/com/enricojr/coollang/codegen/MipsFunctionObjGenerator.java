@@ -595,7 +595,34 @@ public class MipsFunctionObjGenerator implements AstVisitor {
 
     @Override
     public void visitCoolUnaryOp(CoolUnaryOp cuo) {
+        StringBuilder sb = new StringBuilder();
 
+        CoolUnaryOp.OPERATOR op = cuo.getOp();
+        switch(op) {
+            case CoolUnaryOp.OPERATOR.COMPLEMENT -> {
+                CoolExpr expr = cuo.getExpression();
+                expr.accept(this);
+                sb.append(this.stack.pop());
+                sb.append("lw $t1 12($a0)\n");
+                sb.append("neg $t1 $t1\n");
+                // result remains in $a0 according to spec.
+                sb.append("sw $t1 12($a0)\n");
+            }
+            case CoolUnaryOp.OPERATOR.NOT -> {
+                String label = this.generateNewLabel();
+                CoolExpr expr = cuo.getExpression();
+                sb.append(this.stack.pop());
+
+                sb.append("lw $t1 12($a0)\n");
+                sb.append("la $a0 bool_const1\n");
+                sb.append("beqz $t1 ").append(label).append("\n");
+                sb.append("la $a0 bool_const0\n");
+                // everything under the label is filled out by other expressions
+                sb.append(label).append(":\n");
+            }
+        }
+
+        this.stack.push(sb.toString());
     }
 
     @Override
