@@ -107,6 +107,7 @@ public class Test {
         MipsClassTagGenerator mctg = new MipsClassTagGenerator();
         mctg.visitCoolProgram(top);
         HashMap<String, Integer> tagTable = mctg.getTagTable();
+        System.out.println(tagTable);
 
         System.out.println("Generating class name strConsts and their corresponding intConst sizes...");
         MipsSymbolTable symbolTable = new MipsSymbolTable();
@@ -130,6 +131,10 @@ public class Test {
                 int pos = (tag * 4) / 4;
                 classNameTabDraft[pos] = label;
             }
+        }
+
+        for (String entry : classNameTabDraft) {
+            System.out.print(entry + ", ");
         }
 
         MipsClassNameTab classNameTab = new MipsClassNameTab(List.of(classNameTabDraft));

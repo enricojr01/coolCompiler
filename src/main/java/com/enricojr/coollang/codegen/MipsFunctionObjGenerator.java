@@ -7,6 +7,7 @@ import com.enricojr.coollang.ast.program.*;
 import com.enricojr.coollang.codegen.ast.*;
 import com.enricojr.coollang.codegen.ast.consts.MipsIntConst;
 import com.enricojr.coollang.codegen.ast.consts.MipsStrConst;
+import com.enricojr.coollang.semantic.symboltable.SymbolTable;
 
 import java.util.*;
 
@@ -301,11 +302,56 @@ public class MipsFunctionObjGenerator implements AstVisitor {
 
     @Override
     public void visitCoolCase(CoolCase cca) {
+        // NOTE: case is used for runtime type checking
+        // remember that for any class A, if C extends A then "C is A" for the purposes of
+        // type checking.
+        // NOTE: class tags are now assigned in DFS order such that children will always have tags >= the parent tag
+        // so the MIPS ASM needs to check tags in descending order such that subclasses are checked before the parent
+        // i.e. least specific to most specific
+        StringBuilder sb = new StringBuilder();
+        String notVoidLabel = this.generateNewLabel();
 
+        // make sure self is in $a0, call case_abort 2 on void
+        sb.append("# check if $a0 is void and abort if true\n");
+        sb.append("bne $a0 $zero ").append(notVoidLabel).append("\n");
+        sb.append("la $a0 filename\n");
+        sb.append("li $t1 1\n");
+        sb.append("jal _case_abort2\n");
+
+        // NOTE: remember that expr will leave result in $a0
+        CoolExpr expr = cca.getPredicate();
+        expr.accept(this);
+        sb.append("# case branch pred test (jumps here if $a0 isn't void): \n");
+        sb.append(notVoidLabel).append(":\n");
+        sb.append(this.stack.pop());
+        // NOTE: remember that expr will leave result in $a0
+        sb.append("# load class tag\n");
+        sb.append("lw $t2 0($a0)\n");
+
+        for (CoolCaseBranch ccb : cca.getBranches()) {
+            ccb.accept(this);
+            sb.append(this.stack.pop());
+        }
+
+        this.stack.push(sb.toString());
     }
 
     @Override
     public void visitCoolCaseBranch(CoolCaseBranch ccb) {
+        SymbolTable current = ccb.getSymbols();
+        StringBuilder sb = new StringBuilder();
+        String predTestLabel = this.generateNewLabel();
+        CoolIdentifier target = ccb.getFormal().getType();
+
+        // NOTE: given a class A, from which B and C inherit both B and C <= A.
+        // given that, the class tags are assigned DFS such that A <= B <= C
+        // so we need to define the acceptable range of id to test against.
+        // i.e. if the check is `n : C => ...` and A, B, C are 2, 3, 4 respectively
+        // then the code gen needs to generate code that checks for C first, then B, then A
+
+        // man this is gonna suck
+        CoolClass targetClass = current.getSymbolType(target);
+
 
     }
 
@@ -324,28 +370,25 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         classInit.addCommand("sw $s0 8($sp)");
         classInit.addCommand("sw $ra 4($sp)");
         classInit.addCommand("addiu $fp $sp 4");
+        // move $a0 (self) into $s0 so that the parent constructor can use $a0 for whatever it needs ...
         classInit.addCommand("move $s0 $a0");
 
         String parentInit = cc.getParentNameString() + "_init";
         classInit.addCommand("# invoke parent constructor \n");
         classInit.addCommand("jal " + parentInit);
+        // ... and restore when complete so that $a0 (self) can be used as the argument for attribute init
         classInit.addCommand("move $a0 $s0");
 
         for (CoolAttribute ca : cc.getAttributes()) {
             ca.accept(this);
             classInit.addCommand(this.stack.pop());
-            // find attribute offset (remember to multiply by 4 because word size)
-            String fqAttribName = String.format("%s.%s", cc.getNameString(), ca.getIdentifier().getValueString());
-            int offset = this.currentClass.findAttribPos(fqAttribName) * 4;
-
-            // do an lw $a0 offset($s0)
-            classInit.addCommand("lw $a0 " + offset + "($s0)\n");
         }
 
         // NOTE: it appears that my earlier assumption may have been false, the way the ASM is
         // structured kinda misled me into thinking that this would be moved into a branch or something
         // when in fact it can be pasted at the end of a function / class and would work fine.
         classInit.addCommand("# Exit procedure \n");
+        // TODO: seems like this belongs in the code gen for the case statement, but moving it there may break something else
         classInit.addCommand("move $a0 $s0\n");
         classInit.addCommand("lw $fp 12($sp)");
         classInit.addCommand("lw $s0 8($sp)");
@@ -436,6 +479,7 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         sb.append("# new ").append(targetClass).append("\n");
         sb.append("la ").append(targetClass).append("_protObj\n");
         sb.append("jal Object.copy\n");
+        // $a0 holds result
         sb.append("jal ").append(targetClass).append("_init\n");
 
         this.stack.push(sb.toString());

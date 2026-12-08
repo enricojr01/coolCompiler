@@ -6,6 +6,7 @@ import com.enricojr.coollang.ast.expressions.*;
 import com.enricojr.coollang.ast.program.*;
 
 import java.util.HashMap;
+import java.util.LinkedList;
 
 public class MipsClassTagGenerator implements AstVisitor {
     private HashMap<String, Integer> tagTable = new HashMap<>();
@@ -54,13 +55,6 @@ public class MipsClassTagGenerator implements AstVisitor {
     public void visitCoolClass(CoolClass cc) {
         this.tagTable.put(cc.getNameString(), this.tag);
         this.tag += 1;
-
-        for (CoolClass child : cc.getChildren()) {
-            if (!child.getNameString().equals("void")) {
-                child.accept(this);
-
-            }
-        }
     }
 
     @Override
@@ -121,7 +115,23 @@ public class MipsClassTagGenerator implements AstVisitor {
     @Override
     public void visitCoolProgram(CoolProgram cp) {
         CoolClass root = cp.getRoot();
-        root.accept(this);
+//        root.accept(this);
+        LinkedList<CoolClass> stack = new LinkedList<>();
+        stack.push(root);
+
+        while (!stack.isEmpty()) {
+            CoolClass current = stack.pop();
+            current.accept(this);
+
+            if (!current.getChildren().isEmpty()) {
+                for (CoolClass child : current.getChildren()) {
+                    if (child.getNameString().equals("void")) {
+                        continue;
+                    }
+                    stack.push(child);
+                }
+            }
+        }
     }
 
     @Override
