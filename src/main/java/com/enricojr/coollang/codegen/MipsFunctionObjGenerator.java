@@ -341,18 +341,20 @@ public class MipsFunctionObjGenerator implements AstVisitor {
         SymbolTable current = ccb.getSymbols();
         StringBuilder sb = new StringBuilder();
         String predTestLabel = this.generateNewLabel();
-        CoolIdentifier target = ccb.getFormal().getType();
+
+        // man this is gonna suck
+        CoolIdentifier targetIdentifier = ccb.getFormal().getType();
+        CoolClass targetClass = current.getSymbolType(targetIdentifier);
 
         // NOTE: given a class A, from which B and C inherit both B and C <= A.
         // given that, the class tags are assigned DFS such that A <= B <= C
         // so we need to define the acceptable range of id to test against.
         // i.e. if the check is `n : C => ...` and A, B, C are 2, 3, 4 respectively
         // then the code gen needs to generate code that checks for C first, then B, then A
+        // in other words most specific to least specific
+        List<CoolClass> chain = targetClass.getClassChain();
 
-        // man this is gonna suck
-        CoolClass targetClass = current.getSymbolType(target);
-
-
+        // now go down the chain and test
     }
 
     @Override

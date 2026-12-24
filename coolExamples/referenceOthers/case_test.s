@@ -366,12 +366,14 @@ Main_init:
 	move	$s0 $a0
 	jal	Object_init
 	move	$a0 $s0
+	# 5 -> A, 6 -> B, 7 -> D, 8 -> C
 	bne	$a0 $zero label1
 	la	$a0 str_const0
 	li	$t1 1
 	jal	_case_abort2
 label1:
 	lw	$t2 0($a0)
+	# will fall through if $t2 == 8, instantiating C (8)
 	blt	$t2 8 label2
 	bgt	$t2 8 label2
 	move	$s1 $a0
@@ -382,6 +384,7 @@ label1:
 	lw	$s1 0($fp)
 	b	label0
 label2:
+    # will fall through if $t2 == 7 (D), instantiating D (7)
 	blt	$t2 7 label3
 	bgt	$t2 7 label3
 	move	$s1 $a0
@@ -392,6 +395,7 @@ label2:
 	lw	$s1 0($fp)
 	b	label0
 label3:
+    # will fall through if $t2 == 6 (B) || $t2 == 7 (D), instantiating B (6)
 	blt	$t2 6 label4
 	bgt	$t2 7 label4
 	move	$s1 $a0
@@ -402,6 +406,8 @@ label3:
 	lw	$s1 0($fp)
 	b	label0
 label4:
+    # will fall through if $t2 == 5 (A) || $t2 == 6 (B) || $t2 ==  7 (D), instantiating A
+    # because A
 	blt	$t2 5 label5
 	bgt	$t2 8 label5
 	move	$s1 $a0

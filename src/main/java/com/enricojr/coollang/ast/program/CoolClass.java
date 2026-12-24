@@ -1,10 +1,8 @@
 package com.enricojr.coollang.ast.program;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import com.enricojr.coollang.ast.AstVisitor;
-import com.enricojr.coollang.ast.builtins.CoolBuiltInType;
 import com.enricojr.coollang.ast.builtins.CoolSelfType;
 import com.enricojr.coollang.ast.constants.CoolIdentifier;
 import com.enricojr.coollang.codegen.ast.MipsDispTab;
@@ -289,7 +287,7 @@ public class CoolClass extends CoolBaseNode {
         t.visitCoolClass(this);
     }
 
-    protected List<CoolClass> generateClassChain() {
+    public List<CoolClass> getClassChain() {
         LinkedList<CoolClass> chain = new LinkedList<>();
         CoolClass current = this;
 
@@ -306,7 +304,7 @@ public class CoolClass extends CoolBaseNode {
     }
 
     public List<String> getOrderedMethodList() {
-        List<CoolClass> chain = this.generateClassChain();
+        List<CoolClass> chain = this.getClassChain();
         LinkedList<String> fullChain = new LinkedList<>();
         HashSet<String> seen = new HashSet<>();
 
@@ -336,7 +334,7 @@ public class CoolClass extends CoolBaseNode {
     }
 
     public List<String> getOrderedAttributeChain() {
-        List<CoolClass> chain = this.generateClassChain();
+        List<CoolClass> chain = this.getClassChain();
         LinkedList<String> fullChain = new LinkedList<>();
 
         for (CoolClass cc : chain) {
@@ -366,7 +364,7 @@ public class CoolClass extends CoolBaseNode {
     }
 
     public HashMap<String, String> getAttribDefaults() {
-        List<CoolClass> chain = this.generateClassChain();
+        List<CoolClass> chain = this.getClassChain();
         HashMap<String, String> defaults = new HashMap<>();
 
         for (CoolClass cc : chain) {
